@@ -13,8 +13,8 @@ const SUBSTEPS := 4
 
 
 
-# material / mode (indexed by brush material code; 4=lemon, 5=honey are liquids)
-const MAT_NAMES := ["Vacuum 真空", "Solid 固体", "Water 水", "Air 气", "Lemon 柠檬汁", "Honey 蜂蜜"]
+# Material palette indexed by brush material code. IDs 2 and 4..10 are liquids.
+const MAT_NAMES := ["Vacuum 真空", "Solid 固体", "Water 水", "Air 气", "Lemon 柠檬汁", "Honey 蜂蜜", "Colour 4", "Colour 5", "Colour 6", "Colour 7", "Colour 8"]
 const MAT_PREVIEW := [
 	Color(0, 0, 0, 0.55),          # vacuum
 	Color(0.25, 0.25, 0.25, 0.7),  # solid
@@ -22,6 +22,11 @@ const MAT_PREVIEW := [
 	Color(0.5, 0.5, 0.5, 0.7),     # air
 	Color(0.55, 0.85, 0.30, 0.7),  # lemon juice (greenish)
 	Color(0.95, 0.78, 0.18, 0.7),  # honey (golden yellow)
+	Color(0.95, 0.25, 0.22, 0.7),  # colour 4
+	Color(0.72, 0.30, 0.92, 0.7),  # colour 5
+	Color(0.95, 0.48, 0.12, 0.7),  # colour 6
+	Color(0.20, 0.82, 0.78, 0.7),  # colour 7
+	Color(0.92, 0.70, 0.78, 0.7),  # colour 8
 ]
 const PRESSURE_PREVIEW := Color(0.95, 0.75, 0.1, 0.6)
 
@@ -59,7 +64,12 @@ const ROT_STEP := 0.15       # radians per wheel notch in drag mode
 # 三种液体的颜色（按密度从轻到重）：水=蓝，柠檬汁=绿，蜂蜜=黄。每格按该格“占多数”的相取色（一格一色）。
 # 密度大小固定在 shaders/cell_setup.glsl、render.glsl 的 RHO 常量（水1.0/柠檬1.4/蜂蜜2.0），决定分层顺序。
 @export var lemon_color: Color = Color(0.55, 0.85, 0.30)   # 柠檬汁：泛绿，密度>水
-@export var honey_color: Color = Color(0.95, 0.78, 0.18)   # 蜂蜜：泛黄，密度>柠檬汁>水
+@export var honey_color: Color = Color(0.95, 0.78, 0.18)   # 蜂蜜黄色
+@export var colour_4: Color = Color(0.95, 0.25, 0.22)
+@export var colour_5: Color = Color(0.72, 0.30, 0.92)
+@export var colour_6: Color = Color(0.95, 0.48, 0.12)
+@export var colour_7: Color = Color(0.20, 0.82, 0.78)
+@export var colour_8: Color = Color(0.92, 0.70, 0.78)
 
 @export_group("Interface Edges 交界描边")
 # 交界描边总开关：给液体与气/其它液体相邻的那一圈 cell 叠色（仍一格一色，1 格宽）。
@@ -223,6 +233,11 @@ func _apply_render_params() -> void:
 	_mat.set_shader_parameter("water_tint", water_color)
 	_mat.set_shader_parameter("lemon_color", lemon_color)
 	_mat.set_shader_parameter("honey_color", honey_color)
+	_mat.set_shader_parameter("colour_4", colour_4)
+	_mat.set_shader_parameter("colour_5", colour_5)
+	_mat.set_shader_parameter("colour_6", colour_6)
+	_mat.set_shader_parameter("colour_7", colour_7)
+	_mat.set_shader_parameter("colour_8", colour_8)
 	_mat.set_shader_parameter("enable_edge", enable_edge)
 	_mat.set_shader_parameter("gas_edge_white", gas_edge_white)
 	_mat.set_shader_parameter("liquid_edge_white", liquid_edge_white)
@@ -452,6 +467,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_4: _set_material(FlipFluidGPU.T_AIR)
 			KEY_5: _set_material(FlipFluidGPU.T_LEMON)
 			KEY_6: _set_material(FlipFluidGPU.T_HONEY)
+			KEY_7: _set_material(FlipFluidGPU.T_COLOUR_4)
+			KEY_8: _set_material(FlipFluidGPU.T_COLOUR_5)
+			KEY_BRACKETLEFT: _cycle_liquid(-1)
+			KEY_BRACKETRIGHT: _cycle_liquid(1)
 			KEY_0: _tool = Tool.MATERIAL; _pressure_mode = true
 			KEY_Q: _tool = Tool.LEMON_CHUNK; _drag_mode = false
 			KEY_W: _tool = Tool.ICE_CHUNK; _drag_mode = false
@@ -466,6 +485,15 @@ func _set_material(mat: int) -> void:
 	_tool = Tool.MATERIAL
 	_pressure_mode = false
 	_brush_material = mat
+
+
+func _cycle_liquid(direction: int) -> void:
+	var liquids := [FlipFluidGPU.T_WATER, FlipFluidGPU.T_LEMON, FlipFluidGPU.T_HONEY,
+		FlipFluidGPU.T_COLOUR_4, FlipFluidGPU.T_COLOUR_5, FlipFluidGPU.T_COLOUR_6,
+		FlipFluidGPU.T_COLOUR_7, FlipFluidGPU.T_COLOUR_8]
+	var index := liquids.find(_brush_material)
+	index = 0 if index < 0 else posmod(index + direction, liquids.size())
+	_set_material(liquids[index])
 
 
 func _mouse_grid() -> Vector2:
@@ -632,7 +660,8 @@ func _update_solid_dynamics(delta: float) -> void:
 	for x in range(GRID_W):
 		var sy := GRID_H
 		for y in range(GRID_H):
-			if _last_display[(x + y * GRID_W) * 4 + 3] >= 185:
+			var liquid_code := int(_last_display[(x + y * GRID_W) * 4 + 3])
+			if liquid_code >= 1 and liquid_code <= 8:
 				sy = y
 				break
 		surf[x] = sy
