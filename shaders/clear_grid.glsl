@@ -29,8 +29,8 @@ void main() {
 	if (int(gid) < pc.v_count) { mom_v[gid] = 0; wt_v[gid] = 0; }
 	if (int(gid) < pc.cell_count) {
 		mass[gid] = 0; fluid_mask[gid] = 0;
-		phase_count[3 * gid + 0] = 0;
-		phase_count[3 * gid + 1] = 0;
-		phase_count[3 * gid + 2] = 0;
+		for (int ph = 0; ph < 8; ++ph) {
+			phase_count[8 * gid + ph] = 0;
+		}
 	}
 }
