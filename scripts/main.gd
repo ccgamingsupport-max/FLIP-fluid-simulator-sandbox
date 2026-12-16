@@ -796,8 +796,8 @@ func _rho_near(x: int, y: int) -> float:
 		var nx: int = x + dx
 		if nx >= 0 and nx < GRID_W:
 			var a := int(_last_display[(nx + y * GRID_W) * 4 + 3])
-			if a >= 185:
-				return [1.0, 1.4, 2.0][clampi((a - 190) / 20, 0, 2)]
+			if a >= 1 and a <= 8:
+				return 1.0
 	return 1.0
 
 
@@ -890,11 +890,12 @@ func _erase_solids_overlapping(painted: Dictionary) -> void:
 
 
 # ------------------------------------------------------------- bubbles ----
-# Is display cell (x, y) liquid? (fluid A code >= 185; solid/air/vacuum are below.)
+# Is display cell (x, y) liquid? (fluid A codes 1..8; non-liquid codes are 0/85/170.)
 func _is_fluid_cell(x: int, y: int) -> bool:
 	if x < 0 or x >= GRID_W or y < 0 or y >= GRID_H:
 		return false
-	return _last_display[(x + y * GRID_W) * 4 + 3] >= 185
+	var code := int(_last_display[(x + y * GRID_W) * 4 + 3])
+	return code >= 1 and code <= 8
 
 
 # CPU overlay bubbles: the E-brush paints a per-cell source field (held strokes stack
@@ -963,7 +964,8 @@ func _update_hud() -> void:
 	var cell_type: int = int(probe[0]) if probe.size() > 0 else 0
 	var is_water := probe.size() > 5 and probe[5] > 0.5
 	var rho: float = probe[6] if probe.size() > 6 else 0.0
-	var cell_txt: String = _liquid_name(rho) if is_water else MAT_NAMES[clampi(cell_type, 0, 3)]
+	var phase_code := int(_last_display[(_mouse_cell.x + _mouse_cell.y * GRID_W) * 4 + 3]) if not _last_display.is_empty() else 0
+	var cell_txt: String = _liquid_name(phase_code) if is_water else MAT_NAMES[clampi(cell_type, 0, 3)]
 
 	var tool_txt := _tool_name()
 	var mode_txt: String = "DRAG 拖拽" if _drag_mode else "PAINT 绘制"
@@ -999,9 +1001,14 @@ func _tool_name() -> String:
 
 
 # Name a liquid cell by its density (matches the RHO constants in p2g.glsl).
-func _liquid_name(rho: float) -> String:
-	if rho >= 1.7:
-		return "Honey 蜂蜜"
-	elif rho >= 1.2:
-		return "Lemon 柠檬汁"
-	return "Water 水"
+func _liquid_name(code: int) -> String:
+	match code:
+		1: return "Water 水"
+		2: return "Lemon 柠檬汁"
+		3: return "Honey 蜂蜜"
+		4: return "Colour 4"
+		5: return "Colour 5"
+		6: return "Colour 6"
+		7: return "Colour 7"
+		8: return "Colour 8"
+		_: return "Liquid"
