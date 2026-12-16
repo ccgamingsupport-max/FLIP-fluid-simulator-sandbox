@@ -23,7 +23,12 @@ uniform bool  has_bg = false;
 uniform vec4  bg_color : source_color = vec4(0.5, 0.5, 0.5, 1.0);
 uniform vec4  water_tint : source_color = vec4(0.12, 0.42, 0.85, 1.0);   // water  (A=190)
 uniform vec4  lemon_color : source_color = vec4(0.55, 0.85, 0.30, 1.0);  // lemon juice (A=210)
-uniform vec4  honey_color : source_color = vec4(0.95, 0.78, 0.18, 1.0);  // honey  (A=230)
+uniform vec4  honey_color : source_color = vec4(0.95, 0.78, 0.18, 1.0);
+uniform vec4  colour_4 : source_color = vec4(0.95, 0.25, 0.22, 1.0);
+uniform vec4  colour_5 : source_color = vec4(0.72, 0.30, 0.92, 1.0);
+uniform vec4  colour_6 : source_color = vec4(0.95, 0.48, 0.12, 1.0);
+uniform vec4  colour_7 : source_color = vec4(0.20, 0.82, 0.78, 1.0);
+uniform vec4  colour_8 : source_color = vec4(0.92, 0.70, 0.78, 1.0);
 uniform float water_opacity : hint_range(0.0, 1.0) = 0.55;
 uniform float refraction : hint_range(0.0, 0.2) = 0.03;
 uniform vec3  solid_color : source_color = vec3(0.25, 0.25, 0.25);
@@ -56,20 +61,25 @@ int base_at(vec2 uv, vec2 off) {
 
 // Dominant-phase code (A = 190/210/230) -> that liquid's tint. ONE colour/cell.
 vec3 phase_tint(int base) {
-	int ph = (base - 190) / 20;   // 0 water, 1 lemon, 2 honey
-	if (ph <= 0) return water_tint.rgb;
+	int ph = base - 1;
+	if (ph == 0) return water_tint.rgb;
 	if (ph == 1) return lemon_color.rgb;
-	return honey_color.rgb;
+	if (ph == 2) return honey_color.rgb;
+	if (ph == 3) return colour_4.rgb;
+	if (ph == 4) return colour_5.rgb;
+	if (ph == 5) return colour_6.rgb;
+	if (ph == 6) return colour_7.rgb;
+	return colour_8.rgb;
 }
 
 void fragment() {
 	vec2 uv = UV;
 	vec4 d = texture(fluid_nearest, uv);   // per-cell data (nearest)
-	int base = int(d.a * 255.0 + 0.5);     // 0 air, 85 solid, 170 vacuum, 190..250 liquid
+	int base = int(d.a * 255.0 + 0.5);     // 0 air, 85 solid, 170 vacuum, 1..8 liquid
 	float dens = d.r;                      // 0 = no liquid, small = thin, 1 = deep
 	vec2 vel = (d.gb - 0.5) * 2.0;         // per-cell velocity (drives foam)
 
-	bool is_liquid = base >= 185;
+	bool is_liquid = base >= 1 && base <= 8;
 
 	// Underlying colour: liquid & air show the smooth background; solid / vacuum
 	// are opaque per-cell blocks.
@@ -102,7 +112,7 @@ void fragment() {
 		// Interface edges: check the 4 neighbour cells (still one colour per cell).
 		if (enable_edge) {
 			vec2 texel = 1.0 / vec2(textureSize(fluid_nearest, 0));
-			int myph = (base - 190) / 20;
+			int myph = base - 1;
 			int nbs[4] = int[](
 				base_at(uv, vec2(-texel.x, 0.0)), base_at(uv, vec2(texel.x, 0.0)),
 				base_at(uv, vec2(0.0, -texel.y)), base_at(uv, vec2(0.0, texel.y)));
@@ -110,8 +120,8 @@ void fragment() {
 			bool diff_liquid_nb = false; // neighbour is a different liquid -> layer seam
 			for (int k = 0; k < 4; k++) {
 				int nb = nbs[k];
-				if (nb < 40) gas_nb = true;
-				else if (nb >= 185 && ((nb - 190) / 20) != myph) diff_liquid_nb = true;
+				if (nb == 0) gas_nb = true;
+				else if (nb >= 1 && nb <= 8 && (nb - 1) != myph) diff_liquid_nb = true;
 			}
 			if (gas_nb) fg = mix(fg, vec3(1.0), gas_edge_white);
 			if (diff_liquid_nb) fg = mix(fg, vec3(1.0), liquid_edge_white);
