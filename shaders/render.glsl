@@ -7,7 +7,7 @@
 //   B = encoded cell-centre velocity Y
 //   A = base type / liquid code:
 //         air=0, solid=85, vacuum=170,
-//         fluid = 190 + 20*dominant_phase  (190=water, 210=lemon, 230=honey),
+//         fluid = fluid = dominant_phase + 1 (1..8), one of eight puzzle colours.
 //         which the display shader maps to that liquid's tint (one colour/cell).
 // Colour uses the DOMINANT phase (not the average density) so mixed regions read
 // as distinct liquids rather than a muddy blend.
@@ -30,8 +30,6 @@ const int VACUUM = 0;
 const float V_MAX = 60.0;      // velocity scale used for the refraction encoding
 const float FOAM_REF = 18.0;   // particle count treated as a "full/deep" cell
 // Per-phase rest density (must match cell_setup.glsl) for the HUD probe readout.
-const float RHO[3] = float[](1.0, 1.4, 2.0);
-
 layout(set = 0, binding = 3,  std430) restrict buffer GridU { float grid_u[]; };
 layout(set = 0, binding = 4,  std430) restrict buffer GridV { float grid_v[]; };
 layout(set = 0, binding = 11, std430) restrict buffer Mass  { int mass[]; };
@@ -66,24 +64,24 @@ void main() {
 	int r = (fluid_mask[c] == 1) ? max(1, int(fullness * 255.0 + 0.5)) : 0;
 
 	// Dominant phase in the cell (argmax of the three counts) drives the colour.
-	int c0 = phase_count[3 * c + 0];
-	int c1 = phase_count[3 * c + 1];
-	int c2 = phase_count[3 * c + 2];
-	int dom = (c1 > c0) ? 1 : 0;
-	if (c2 > ((dom == 1) ? c1 : c0)) dom = 2;
+	int dom = 0;
+	int best = phase_count[8 * c];
+	for (int ph = 1; ph < 8; ++ph) {
+		int count = phase_count[8 * c + ph];
+		if (count > best) { best = count; dom = ph; }
+	}
 
-	// A = liquid code (190/210/230) for fluid cells, else the base type.
+	// A = liquid code (phase codes 1..8 identify the eight liquid colours.
 	int a;
 	if (fluid_mask[c] == 1) {
-		a = 190 + 20 * dom;
+		a = dom + 1;
 	} else {
 		a = (t == SOLID) ? 85 : ((t == VACUUM) ? 170 : 0);
 	}
 	display[c] = pack(r, enc_vel(uc), enc_vel(vc), a);
 
 	if (i == pc.mouse_cx && j == pc.mouse_cy) {
-		int n = c0 + c1 + c2;
-		float rho = (n > 0) ? (RHO[0] * float(c0) + RHO[1] * float(c1) + RHO[2] * float(c2)) / float(n) : 0.0;
+		float rho = (fluid_mask[c] == 1) ? 1.0 : 0.0;
 		probe[0] = float(t);
 		probe[1] = uc;
 		probe[2] = vc;
