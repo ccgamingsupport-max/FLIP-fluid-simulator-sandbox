@@ -26,8 +26,11 @@ layout(set = 0, binding = 19, std430) restrict buffer BrushMask { int brush_mask
 layout(set = 0, binding = 20, std430) restrict buffer Phase     { int phase[]; };
 
 // Map the brush material code to a liquid phase id (see main.gd / FlipFluidGPU):
-//   2 = water -> 0,  4 = lemon juice -> 1,  5 = honey -> 2.
-int material_phase(int m) { return (m == 2) ? 0 : ((m == 4) ? 1 : 2); }
+//   2 -> phase 0; material IDs 4..10 -> phases 1..7. ID 3 remains air.
+int material_phase(int m) {
+	if (m == 2) return 0;
+	return clamp(m - 3, 0, 7);
+}
 
 uint hash(uint x) { x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16; return x; }
 float rnd(inout uint s) { s = hash(s); return float(s) * (1.0 / 4294967296.0); }
