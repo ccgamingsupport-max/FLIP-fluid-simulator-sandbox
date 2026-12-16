@@ -7,14 +7,19 @@ extends RefCounted
 # See docs/DESIGN.md for the data layout and algorithm.
 
 # --- material codes ---
-# 0..3 double as stored cell_type values; 2/4/5 are liquid "brush" materials
-# (liquids are represented by particles + a per-particle phase, not a cell type).
+# 0..3 double as stored cell_type values; 2 and 4..10 are liquid brush materials
+# (liquids are represented by particles + a per-particle colour phase, not a cell type).
 const T_VACUUM := 0
 const T_SOLID  := 1
 const T_WATER  := 2   # phase 0 (rho 1.0)
 const T_AIR    := 3
 const T_LEMON  := 4   # phase 1 (rho 1.4, denser than water)
-const T_HONEY  := 5   # phase 2 (rho 2.0, densest)
+const T_HONEY  := 5   # phase 2
+const T_COLOUR_4 := 6 # phase 3
+const T_COLOUR_5 := 7 # phase 4
+const T_COLOUR_6 := 8 # phase 5
+const T_COLOUR_7 := 9 # phase 6
+const T_COLOUR_8 := 10 # phase 7
 
 # --- grid dimensions ---
 var nx: int
@@ -117,7 +122,7 @@ func _create_buffers() -> void:
 	_buf[18] = _new_buf(8 * 4)                  # probe
 	_buf[19] = _new_buf(cell_count * 4)         # brush_mask
 	_buf[20] = _new_buf(capacity * 4)           # phase (per-particle liquid id)
-	_buf[21] = _new_buf(cell_count * 3 * 4)     # phase_count (3 per-cell counts)
+	_buf[21] = _new_buf(cell_count * 8 * 4)     # phase_count (8 per-cell counts)
 	_buf[22] = _new_buf(cell_count * 4)         # rho_cell (per-cell density, float)
 	_buf[23] = _new_buf(cell_count * 4)         # solid_mask (movable solid this frame)
 	_buf[24] = _new_buf(cell_count * 2 * 4)     # solid_vel (movable solid velocity, vec2)
@@ -267,8 +272,8 @@ func commit_brush(mask: PackedByteArray, material: int, mode: int, value: float,
 	if mode == 1:
 		# pressure brush -> velocity impulse on the affected particles
 		_dispatch(cl, "pressure_impulse", pgroups)
-	elif material == T_WATER or material == T_LEMON or material == T_HONEY:
-		# any liquid: emit particles carrying the material's phase (set in emit.glsl)
+	elif _is_liquid_material(material):
+		# any of the eight puzzle colours: emit particles carrying the material's phase
 		_dispatch(cl, "emit", cgroups)
 	else:
 		# vacuum / solid / air: recycle covered particles, then stamp the type
@@ -281,6 +286,10 @@ func commit_brush(mask: PackedByteArray, material: int, mode: int, value: float,
 
 # Upload this frame's movable-solid rasterisation (mask + per-cell velocity).
 # mask: int[cell_count] (1 = movable solid); vel: float[cell_count*2] (vx,vy).
+func _is_liquid_material(material: int) -> bool:
+	return material == T_WATER or (material >= T_LEMON and material <= T_COLOUR_8)
+
+
 func upload_solids(mask: PackedByteArray, vel: PackedByteArray) -> void:
 	rd.buffer_update(_buf[23], 0, mask.size(), mask)
 	rd.buffer_update(_buf[24], 0, vel.size(), vel)
